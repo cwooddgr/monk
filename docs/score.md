@@ -41,7 +41,7 @@ Each event contains four values in order.
 
 Write pitches from A0 through C8. Middle C is C4. Spell out chords as individual notes in the order you want them struck. A new strike shortens any overlapping note of the same pitch on that track. Duplicate strikes at the same instant are invalid.
 
-Choose an instrument from `keys`, `bass`, `vibes`, `pluck`, `pad`, `lead` or `drums`. Kit pieces are `kick`, `snare`, `rim`, `hat`, `open`, `clap`, `shaker` and `crash`.
+Choose an instrument from `acoustic` (steel-string guitar), `keys`, `bass`, `vibes`, `pluck`, `pad`, `lead` or `drums`. Kit pieces are `kick`, `snare`, `rim`, `hat`, `open`, `clap`, `shaker` and `crash`.
 
 ## Timing and mix
 
@@ -60,3 +60,19 @@ All controls below are optional. They default to zero except that a track inheri
 Songs use 4/4, 1–32 bars, 40–240 BPM and up to 12 tracks. Each track supports up to 32 patterns and each pattern up to 128 events. Sequence length must be between one and the song's bar count. Track names can use 1–48 letters, digits, spaces, hyphens or underscores.
 
 See the [complete After Hours score](../monk/after_hours.json) for a 16-bar example with a bridge, a drum break and a pickup.
+
+## Optional Guitar George render
+
+On a Mac with Swift and a trusted local checkout of GuitarGeorgeKit, render the same acoustic parts through its offline ToneProbe. From a song directory, run the following command with your package path.
+
+```sh
+monk george --kit ~/projects/guitargeorge/GuitarGeorgeKit --room 1 --play
+```
+
+The command builds and runs the Swift package in a temporary build directory. The checkout must include the ToneProbe test and its acoustic body resource. The result is `renders/george.wav`. The usual mix, score and MIDI stay intact. Normal `monk render` and chat sessions still use the built-in synth.
+
+- Acoustic tracks default to the measured six-string preset. Use `--tone 'Parlor guitar=twelve'` for a twelve-string part or `--tone 'Vocal guide=trigger'` for nylon. Substitute your own track names. Repeat the flag for multiple parts.
+- The adapter assigns notes to six strings in standard tuning. A chord that cannot fit on those strings will produce a fingering error.
+- The stereo chamber uses each track's `space` send. `--room 0` bypasses the chamber. Gain, pan and delay settings still apply.
+
+Guitar George's measured acoustic and twelve-string sounds use string measurements and a fitted body response derived from [GuitarSet](https://zenodo.org/records/3371780) by Xi, Bittner, Pauwels, Ye and Bello, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Swift source and body response stay in the separate checkout.

@@ -47,7 +47,48 @@ def drum(key, seed):
     return x * np.minimum(1, t*2500) * np.minimum(1, (length-t)*100)
 
 
+@lru_cache(maxsize=96)
+def _steel_string(key, variation, frames):
+    """Pluck a dispersive string and couple it to the guitar body."""
+    rng = np.random.default_rng(3000 + 7*key + variation)
+    t = np.arange(frames) / RATE
+    f = 440 * 2**((key-69 + rng.uniform(-.023, .023))/12)
+    # High partials start slightly sharp and decay much faster than the fundamental.
+    phase = TAU*f*(t + .00023*(1-exp(-t*27)))
+    pick = rng.uniform(.095, .185)
+    x = np.zeros_like(t)
+    for n in range(1, min(65, int(14800/f))):
+        hz = f*n
+        decay = .84 + hz*.00135 + n*n*.011
+        if n > 6 and hz > 5000:
+            decay += (hz-5000)*.007
+        # The pick position creates notches in the harmonic series.
+        amplitude = sin(np.pi*n*pick)*rng.uniform(.7, 1.2)/n**.96
+        x += amplitude*sin(phase*n*(1+.000018*n*n)+rng.uniform(-1.8, 1.8))*exp(-t*decay)
+    # Brief pick scrape and decaying air, top and back resonances.
+    noise = rng.standard_normal(frames)
+    x += filtered(noise, [1600, 9400], "bandpass")*.46*exp(-t*85)
+    x += filtered(noise, [180, 2600], "bandpass")*.40*exp(-t*58)
+    body = .42*x
+    for hz, q, gain in [(101, 6, .42), (192, 5, .88), (378, 4, .38),
+                        (735, 3, .30), (2180, 2, .49), (3990, 3, .55)]:
+        b, a = signal.iirpeak(hz, q, fs=RATE)
+        body += gain*signal.lfilter(b, a, x)
+    return (.41*body*(1-exp(-t*1800))).astype("f")
+
+
+def acoustic(key, duration, velocity):
+    frames = round(RATE*(duration+.21))
+    # Cache half-second blocks of ringing string, then damp when the player lifts.
+    block = RATE//2
+    length = ((frames+block-1)//block)*block
+    tone = _steel_string(key, velocity % 5, length)[:frames]
+    return tone*exp(-np.maximum(0, np.arange(frames)/RATE-duration)/.032)
+
+
 def pitched(voice, key, duration, velocity):
+    if voice == "acoustic":
+        return acoustic(key, duration, velocity)
     release = {"keys": .095, "pad": .32, "vibes": .21, "bass": .028,
                "pluck": .058, "lead": .052}[voice]
     length = duration + release*6
@@ -105,7 +146,30 @@ def room(send, channel):
     return signal.oaconvolve(send, ir.astype("f"))
 
 
-def mix(score, parts):
+def chamber(send, channel):
+    """Stereo chamber with separate early reflections and a darker late tail."""
+    t = np.arange(int(2.3 * RATE)) / RATE
+    taps = [
+        [(.013, .33), (.026, -.21), (.043, .23), (.059, .18), (.107, -.1)],
+        [(.017, .26), (.023, .24), (.038, -.21), (.064, .19), (.092, .14)],
+    ]
+    reflections = np.zeros(len(t))
+    for delay, level in taps[channel]:
+        reflections[round(RATE * delay)] = level
+    early = filtered(reflections, [145, 6800], "bandpass")
+    noise = np.random.default_rng(112 + channel).standard_normal(len(t))
+    age = np.maximum(t - .031, 0)
+    bloom = 1 - exp(-age / .018)
+    low = filtered(noise, [210, 2200], "bandpass") * exp(-age * 4.0)
+    high = .75 * filtered(noise, [2200, 6800], "bandpass") * exp(-age * 7.5)
+    tail = bloom * (low + high)
+    tail *= .70 / np.linalg.norm(tail)
+    ir = (.82 * early + tail).astype("f")
+    return signal.oaconvolve(send, ir)
+
+
+def mix(score, parts, *, stems=None, chamber_level=None):
+    """Mix notes or pre-rendered mono tracks, keyed by part name, at RATE Hz."""
     beat = RATE * 60 / score["bpm"]
     frames = round(beat * 4 * score["bars"])
     stereo = np.zeros((2, frames), dtype="f")
@@ -119,12 +183,15 @@ def mix(score, parts):
     for part in parts:
         track = part.settings
         buf = np.zeros(frames, dtype="f")
-        for i, n in enumerate(part.notes):
-            if part.instrument == "drums":
-                sound = hit(n.pitch, i % 6)
-            else:
-                sound = pitched(part.instrument, n.pitch, n.duration_beats*60/score["bpm"], n.velocity)
-            wrap_add(buf, sound*(n.velocity/100)**1.45, round(beat*n.start_beat))
+        if stems is not None and part.name in stems:
+            wrap_add(buf, stems[part.name], 0)
+        else:
+            for i, n in enumerate(part.notes):
+                if part.instrument == "drums":
+                    sound = hit(n.pitch, i % 6)
+                else:
+                    sound = pitched(part.instrument, n.pitch, n.duration_beats*60/score["bpm"], n.velocity)
+                wrap_add(buf, sound*(n.velocity/100)**1.45, round(beat*n.start_beat))
         buf *= 10**(track.get("db", 0)/20)
         angle = (1+track.get("pan", 0))*np.pi/4
         stereo[0] += buf*np.cos(angle)
@@ -139,7 +206,10 @@ def mix(score, parts):
         send += .3*echo
     if send.any():
         for channel in range(2):
-            wrap_add(stereo[channel], room(send, channel), 0)
+            if chamber_level is None:
+                wrap_add(stereo[channel], room(send, channel), 0)
+            elif chamber_level:
+                wrap_add(stereo[channel], chamber(send, channel)*chamber_level, 0)
     # Fixed mix gain so fader moves remain audible even on a solo track.
     return .94*np.tanh(1.36*stereo)
 

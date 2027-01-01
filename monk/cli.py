@@ -94,6 +94,33 @@ def render(project, play):
 
 @cli.command()
 @project_option
+@click.option("--kit", type=click.Path(path_type=Path), required=True,
+              help="Trusted local GuitarGeorgeKit package to build with Swift.")
+@click.option("--tone", multiple=True, help="TRACK=acoustic, TRACK=twelve or TRACK=trigger.")
+@click.option("--room", type=click.FloatRange(0, 2), default=1., show_default=True,
+              help="Chamber return level. Set to zero to bypass the chamber.")
+@click.option("--play", is_flag=True, help="Play the alternate take.")
+@friendly
+def george(project, kit, tone, room, play):
+    """Audition Guitar George guitars in renders/george.wav. Leave the mix intact."""
+    from .george import render_george
+
+    studio = Studio(project)
+    output = studio.wav.with_name("george.wav")
+    choices = {}
+    for pair in tone:
+        name, sep, preset = pair.partition("=")
+        if not sep:
+            raise ValueError("Expected --tone 'Track name=trigger'")
+        choices[name] = preset
+    render_george(studio, kit, choices, room, output)
+    click.echo(output)
+    if play:
+        play_audio(output)
+
+
+@cli.command()
+@project_option
 @friendly
 def status(project):
     """Show the tempo, length and parts."""

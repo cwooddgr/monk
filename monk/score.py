@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from .midi import Note, note_name_to_midi, TICKS_PER_BEAT
 
-PROGRAMS = {"keys": 4, "bass": 33, "vibes": 11, "pad": 89, "pluck": 24, "lead": 80}
+PROGRAMS = {"acoustic": 25, "keys": 4, "bass": 33, "vibes": 11, "pad": 89, "pluck": 24, "lead": 80}
 DRUMS = {"kick": 36, "snare": 38, "rim": 37, "hat": 42, "open": 46, "clap": 39,
          "shaker": 70, "crash": 49}
 INSTRUMENTS = (*PROGRAMS, "drums")
