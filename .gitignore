@@ -43,3 +43,6 @@ my-song/
 
 # Test projects
 test-*/
+
+# Local audition of the packaged demo
+/after-hours/

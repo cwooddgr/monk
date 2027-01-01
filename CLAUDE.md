@@ -1,21 +1,8 @@
 # Monk Music
 
-An LLM-driven CLI for music production: Claude edits Reaper project files directly, and Reaper runs headless only to render audio. `PROJECT.md` and `README.md` have the background.
+Read README.md for current usage. PROJECT.md and docs/redesign-ideas.md are historical.
 
-**Status (2026-09-30):** dormant since the January 2026 MVP (hardcoded to `claude-sonnet-4-20250514`); Reaper isn't installed on Charlie's Mac. Ideas for a future pass are in `docs/redesign-ideas.md`.
-
-## Commands
-
-```sh
-pip install -e .          # Python 3.9+
-monk --help
-monk init <project-name>
-monk chat                 # from a project directory; or: monk chat -p /path/to/project.rpp
-```
-
-There are no tests: `tests/` is empty, though `pytest` is listed as a dev extra. Running it needs Reaper installed, `ANTHROPIC_API_KEY` set, and ffplay or mpv for previews.
-
-## Decisions
-
-- There's no live DAW connection. Monk edits `.rpp`, MIDI, and audio files, and all state lives in those files.
-- The `.rpp` format reference is https://wiki.cockos.com/wiki/index.php/RPP_File_Format.
+- Default projects use song.json. The score compiler feeds both multitrack MIDI and the offline NumPy/SciPy synth. Edit the score, then run `monk render -p DIRECTORY` to regenerate both.
+- `monk init NAME --demo` makes a playable project without credentials. `monk chat` uses Codex by default. Automatic review sends the draft audio to the selected model unless disabled with `--no-review`. The opt-in audio provider also sends the pre-edit mix to the OpenAI API.
+- Existing REAPER projects use the original chat.py, llm.py, project.py, render.py and rpp.py path.
+- Run `python -m unittest discover -s tests -v` in the installed environment. Tests mock provider calls.

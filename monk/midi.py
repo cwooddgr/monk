@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import re
+
 import mido
 from mido import Message, MetaMessage, MidiFile, MidiTrack
 
@@ -81,39 +83,12 @@ def note_name_to_midi(name: str) -> int:
     Raises:
         ValueError: If the note name is invalid.
     """
-    name = name.strip()
-
-    # Handle flats by converting to sharps
-    name = name.replace("b", "")
-    if "b" in name:
-        # Find the note and lower it
-        pass
-
-    # Parse note and octave
-    if len(name) < 2:
+    match = re.fullmatch(r"([A-Ga-g])([#b]?)(-?[0-9]{1,2})", name.strip())
+    if not match:
         raise ValueError(f"Invalid note name: {name}")
-
-    if name[1] == "#":
-        note_part = name[:2]
-        octave_part = name[2:]
-    else:
-        note_part = name[0]
-        octave_part = name[1:]
-
-    # Handle flats
-    if "b" in octave_part:
-        octave_part = octave_part.replace("b", "")
-        note_idx = NOTE_NAMES.index(note_part.upper())
-        note_idx = (note_idx - 1) % 12
-        note_part = NOTE_NAMES[note_idx]
-
-    try:
-        note_idx = NOTE_NAMES.index(note_part.upper())
-        octave = int(octave_part)
-    except (ValueError, IndexError) as e:
-        raise ValueError(f"Invalid note name: {name}") from e
-
-    midi_num = (octave + 1) * 12 + note_idx
+    letter, accidental, octave = match.groups()
+    offset = {"b": -1, "#": 1, "": 0}[accidental]
+    midi_num = (int(octave) + 1) * 12 + NOTE_NAMES.index(letter.upper()) + offset
 
     if not 0 <= midi_num <= 127:
         raise ValueError(f"Note {name} is out of MIDI range (0-127)")
@@ -291,3 +266,35 @@ def create_drum_pattern(
                 )
 
     create_midi_file(output_path, notes, tempo_bpm=tempo_bpm)
+
+
+def export_song(path, score, parts):
+    """Type 1 MIDI, with tempo, GM programs, pan and bar-aligned ends."""
+    from .score import PROGRAMS
+
+    mid = MidiFile(type=1, ticks_per_beat=TICKS_PER_BEAT, charset="utf-8")
+    length = score["bars"] * 4 * TICKS_PER_BEAT
+    meta = mid.add_track()
+    meta.append(MetaMessage("set_tempo", tempo=mido.bpm2tempo(score["bpm"])))
+    meta.append(MetaMessage("time_signature", numerator=4, denominator=4))
+    meta.append(MetaMessage("end_of_track", time=length))
+    channels = iter(i for i in range(16) if i != 9)
+    for part in parts:
+        track = mid.add_track(part.name)
+        channel = 9 if part.instrument == "drums" else next(channels)
+        if channel != 9:
+            track.append(Message("program_change", channel=channel, program=PROGRAMS[part.instrument]))
+            pan = round((1 + part.settings.get("pan", 0)) * 63.5)
+            track.append(Message("control_change", channel=channel, control=10, value=pan))
+        events = []
+        for n in part.notes:
+            start = round(n.start_beat * TICKS_PER_BEAT)
+            end = start + max(1, round(n.duration_beats * TICKS_PER_BEAT))
+            events.extend([(start, n.velocity, n.pitch), (end, 0, n.pitch)])
+        last = 0
+        for tick, vel, key in sorted(events):
+            track.append(Message("note_on" if vel else "note_off", channel=channel,
+                                 note=key, velocity=vel, time=tick - last))
+            last = tick
+        track.append(MetaMessage("end_of_track", time=length - last))
+    mid.save(str(path))

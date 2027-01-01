@@ -72,7 +72,13 @@ def play_audio(audio_path: Path, blocking: bool = True) -> subprocess.Popen | No
         )
 
         if blocking:
-            proc.wait()
+            try:
+                status = proc.wait()
+            except KeyboardInterrupt:
+                stop_playback(proc)
+                raise
+            if status:
+                raise PreviewError(f"{player_name} exited with status {status}")
             return None
         return proc
 

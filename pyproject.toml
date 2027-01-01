@@ -1,12 +1,14 @@
 [project]
 name = "monk-music"
-version = "0.1.0"
+version = "0.2.0"
 description = "LLM-driven CLI for music production"
 requires-python = ">=3.9"
 dependencies = [
     "anthropic>=0.40.0",
     "click>=8.1.0",
-    "mido>=1.3.0",
+    "mido>=1.3.3",
+    "numpy>=1.24",
+    "scipy>=1.10",
     "rich>=13.0.0",
 ]
 
@@ -26,4 +28,4 @@ build-backend = "setuptools.build_meta"
 include = ["monk*"]
 
 [tool.setuptools.package-data]
-"*" = ["*.rpp"]
+"*" = ["*.rpp", "after_hours.json"]
