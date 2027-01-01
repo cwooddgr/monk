@@ -1,0 +1,62 @@
+# Editing a Monk score
+
+Create an empty project with `monk init test-score`. Replace its `song.json` with the example below and run `monk render -p test-score --play`. This works offline.
+
+```json
+{
+  "bpm": 85, "bars": 4, "swing": 0.15,
+  "tracks": {
+    "Piano": {
+      "instrument": "keys", "roll": 8, "space": 0.3,
+      "patterns": {
+        "A": [[0, "D3 A3 C4 E4 F4", 1.5, 74], [2.5, "A3 C4 F4", 0.6, 61]],
+        "B": [[0, "G2 F3 B3 E4", 2.75, 70]]
+      },
+      "sequence": ["A", "B"]
+    },
+    "Kit": {
+      "instrument": "drums",
+      "patterns": {
+        "beat": [[0, "kick hat", 0.1, 90], [1, "rim", 0.1, 70],
+                 [2, "kick hat", 0.1, 82], [3, "rim", 0.1, 74]]
+      },
+      "sequence": ["-", "-", "beat", "beat"]
+    }
+  }
+}
+```
+
+The piano plays A, B, A, B. The kit enters in bar three. A sequence repeats until the end of the song. Each entry names a one-bar pattern or uses `"-"` for a rest. To vary only the last bar, duplicate pattern B as C, edit C and set the piano sequence to `["A", "B", "A", "C"]`.
+
+## Notes and drums
+
+Each event contains four values in order.
+
+| Position | Meaning | Range or example |
+|---|---|---|
+| 1 | Start in quarter-note beats within the bar | 0 through 3.999. Beat 0 is the downbeat. |
+| 2 | Up to ten space-separated pitches or drum names | `"Bb3 D4 F4"`, `"kick hat"` |
+| 3 | Duration in beats | 0.01–16. Drum sounds have their own decay. |
+| 4 | Velocity | Integer 1–127 |
+
+Write pitches from A0 through C8. Middle C is C4. Spell out chords as individual notes in the order you want them struck. A new strike shortens any overlapping note of the same pitch on that track. Duplicate strikes at the same instant are invalid.
+
+Choose an instrument from `keys`, `bass`, `vibes`, `pluck`, `pad`, `lead` or `drums`. Kit pieces are `kick`, `snare`, `rim`, `hat`, `open`, `clap`, `shaker` and `crash`.
+
+## Timing and mix
+
+All controls below are optional. They default to zero except that a track inherits song swing unless it supplies its own value.
+
+| Field | Range | Effect |
+|---|---|---|
+| `swing` | 0–0.7 | At 0.33, eighth notes approximate triplet swing. Use 0 for straight time. |
+| `late` | −80 to 80 ms | Negative values push the part ahead. Positive values lay it back. |
+| `roll` | 0–35 ms | Time between successive notes of an event, applied after swing |
+| `db` | −48 to 12 | Track gain in decibels |
+| `pan` | −1 to 1 | Left to right |
+| `space` | 0–1 | Stereo room send |
+| `delay` | 0–1 | Dotted-eighth echo send |
+
+Songs use 4/4, 1–32 bars, 40–240 BPM and up to 12 tracks. Each track supports up to 32 patterns and each pattern up to 128 events. Sequence length must be between one and the song's bar count. Track names can use 1–48 letters, digits, spaces, hyphens or underscores.
+
+See the [complete After Hours score](../monk/after_hours.json) for a 16-bar example with a bridge, a drum break and a pickup.

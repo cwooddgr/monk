@@ -1,8 +1,8 @@
 # Monk Music
 
-Read README.md for current usage. PROJECT.md and docs/redesign-ideas.md are historical.
+See [README.md](README.md) for commands, [PROJECT.md](PROJECT.md) for the two rendering paths and [docs/score.md](docs/score.md) for score syntax.
 
-- Default projects use song.json. The score compiler feeds both multitrack MIDI and the offline NumPy/SciPy synth. Edit the score, then run `monk render -p DIRECTORY` to regenerate both.
-- `monk init NAME --demo` makes a playable project without credentials. `monk chat` uses Codex by default. Automatic review sends the draft audio to the selected model unless disabled with `--no-review`. The opt-in audio provider also sends the pre-edit mix to the OpenAI API.
-- Existing REAPER projects use the original chat.py, llm.py, project.py, render.py and rpp.py path.
-- Run `python -m unittest discover -s tests -v` in the installed environment. Tests mock provider calls.
+- Run `python -m unittest discover -s tests -v` in the installed environment. Tests simulate provider calls and render real audio and MIDI.
+- For an offline check, create a fresh project with `monk init test-song --demo`. Edit `test-song/song.json` and run `monk render -p test-song`. Keep personal songs, renders and history out of commits.
+- `monk chat` and `monk ask` send the score and recent context to the provider. Automatic review sends the draft WAV. Codex with `--no-review` keeps audio local. The audio provider also sends the pre-edit mix. Explicit review always sends audio.
+- Keep the original REAPER path available for existing `.rpp` files. New songs use the local score compiler and synth.

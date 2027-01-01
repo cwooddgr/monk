@@ -1,231 +1,41 @@
-# Monk Music
+# How Monk works
 
-## Overview
+Monk 0.2 is a file-based music workstation. Its primary interface is [a terminal conversation](README.md). A model decides what to write. A local Python engine turns the score into a performance that you can reproduce, inspect and change.
 
-Monk Music is a command-line tool for music production that follows the same paradigm as Claude Code. Instead of interacting with a DAW (Digital Audio Workstation) through a graphical interface, you describe what you want in natural language, and Monk modifies the underlying project files directly.
+## One turn from request to playback
 
-**The core analogy:** Monk is to Reaper what Claude Code is to Xcode.
+1. [The CLI](monk/cli.py) opens a song directory. [Studio](monk/studio.py) reads `song.json` and up to six recent requests and replies.
+2. [The composer](monk/composer.py) requests a JSON edit. Monk merges objects by name, replaces arrays in full and removes fields marked `null`. Omitted fields retain their prior values. A question can return an empty edit.
+3. [The score compiler](monk/score.py) validates the [score](docs/score.md), expands one-bar patterns, applies swing and timing, and resolves repeated pitches. MIDI and audio share the resulting note list.
+4. [The synth](monk/synth.py) generates the sound locally with NumPy and SciPy. It mixes tracks in stereo, applies room and echo sends, wraps tails across the loop boundary and softens peaks.
+5. With automatic review enabled, a changed score containing notes gets one listening pass. [The Codex listener](monk/listener.py) checks audio support and attaches a temporary WAV. The alternative API provider embeds the WAV in a Responses request. The reviewer can accept the take or propose an edit relative to the draft.
+6. Monk checks that the review preserves tempo, length, track names and instruments and leaves at least one note. It renders any revision and exports [Type 1 MIDI](monk/midi.py) with named tracks, tempo, 4/4 meter and drums on channel 10. [Playback](monk/preview.py) uses the final WAV.
 
-- You never touch the source files yourself
-- The CLI is your only interface
-- The DAW (Reaper) serves purely as a "compiler" to render audio
-- The LLM handles all the complexity of understanding music and manipulating files
+A review can still change notes and mix settings. For example, softening one shared drum pattern affects every bar that uses it. To isolate one fill, ask for a variation of the pattern in that bar.
 
-**Name origin:** Named after Thelonious Monk, the jazz pianist and composer who bent harmony and rhythm in innovative ways. Also evokes the monastic discipline of sitting with a tool, patiently crafting and iterating—devotional practice applied to creation. Parallel to Claude (Claude Code) being named after Claude Shannon.
+## Files and recovery
 
-*Note: "Monk Music" has an awkward k-m consonant transition. "Miles Music" (after Miles Davis) or just "Monk" as a standalone name are alternatives under consideration.*
+Monk checks the score and history again after the model replies. If either changed while it was working, it asks you to retry. It stages the render and exports in a temporary directory before replacing individual project files. A failed render leaves prior outputs in place.
 
----
+An automatic review failure preserves the validated first take and reports the failure. A standalone review failure leaves the prior take in place. A successful revision saves the first take as `renders/draft.wav`. Undo restores the pre-turn score, regenerates its outputs and skips intervening questions. It can also restore an empty project, which removes the generated mix and MIDI.
 
-## Architecture
+## Development
 
-### Stack
+From the checkout, activate the environment used to install Monk. Run these offline checks with a fresh directory name.
 
-```
-┌─────────────────────────────────────────┐
-│  You (natural language)                 │
-└─────────────────┬───────────────────────┘
-                  │
-                  ▼
-┌─────────────────────────────────────────┐
-│  Monk CLI                               │
-│  - Conversational interface             │
-│  - Maintains project context            │
-│  - Orchestrates LLM calls               │
-└─────────────────┬───────────────────────┘
-                  │
-                  ▼
-┌─────────────────────────────────────────┐
-│  LLM (Claude)                           │
-│  - Understands musical intent           │
-│  - Reads/writes .rpp format             │
-│  - Generates/modifies MIDI              │
-└─────────────────┬───────────────────────┘
-                  │
-                  ▼
-┌─────────────────────────────────────────┐
-│  Project Files                          │
-│  - .rpp (Reaper project file)           │
-│  - .mid (MIDI files)                    │
-│  - Audio assets (.wav, .mp3, etc.)      │
-└─────────────────┬───────────────────────┘
-                  │
-                  ▼
-┌─────────────────────────────────────────┐
-│  Reaper (headless)                      │
-│  - Called via CLI to render audio       │
-│  - No GUI required                      │
-│  - Acts as the "compiler"               │
-└─────────────────────────────────────────┘
+```sh
+python -m unittest discover -s tests -v
+monk init test-listening --demo
+monk status -p test-listening
+monk render -p test-listening
 ```
 
-### Key Design Decisions
+Tests use simulated provider responses and real local synthesis and MIDI export. To check a live provider, use a project you are comfortable sending to it and run `monk review -p test-listening --play`. See [provider behavior](README.md#what-gets-sent-to-a-model) before running live requests.
 
-1. **No live DAW connection** – Monk does not maintain a bridge to a running Reaper instance. It edits files directly and calls Reaper headlessly only for rendering.
+## Original REAPER projects
 
-2. **Reaper as compiler** – You never need to open Reaper's GUI. It's invoked only to render previews or final audio output.
+`monk init NAME -t minimal` creates the original template. Pass a specific `.rpp` to `monk chat -p` to open it. When given a directory, chat prefers `song.json` and otherwise looks for a single `.rpp`.
 
-3. **File-based workflow** – All state lives in the project files (.rpp, MIDI, audio assets). The LLM reads and writes these directly.
+The legacy path uses [chat.py](monk/chat.py), [llm.py](monk/llm.py), [project.py](monk/project.py), [rpp.py](monk/rpp.py) and [render.py](monk/render.py). It requires `ANTHROPIC_API_KEY` for model edits, REAPER for rendering and a drum plugin for audible percussion. Its model and rendering path are independent of the new review controls. There is no automatic conversion between formats.
 
-4. **Human in the loop** – You are the feedback mechanism. Monk makes changes, renders a preview, you listen and respond.
-
----
-
-## Why Reaper?
-
-| DAW | Scripting Capability | Project File Format |
-|-----|---------------------|---------------------|
-| Reaper | Outstanding (ReaScript: Lua, Python, EEL) | **Text-based (.rpp)** – human-readable |
-| Ableton Live | Good (Max for Live, Python) | Binary/XML hybrid |
-| Logic Pro | Limited (AppleScript, some Lua) | Binary |
-| Pro Tools | Limited (proprietary) | Binary |
-
-Reaper wins because:
-- The .rpp format is essentially a weird text format, not binary—an LLM can read and modify it directly
-- Headless rendering is well-supported
-- It's cheap ($60 license)
-- Extensive documentation
-- No need for live scripting API since we're editing files directly
-
----
-
-## Workflow
-
-A typical session might look like:
-
-```
-You: monk init "summer-song"
-Monk: Created new project at ./summer-song/
-
-You: Create a chill lo-fi beat, 85 BPM, with a jazzy Rhodes chord progression
-
-Monk: [creates .rpp file, generates MIDI for drums and Rhodes]
-Monk: [calls Reaper to render preview]
-Monk: Here's what I've got—a 4-bar loop with a Rhodes progression 
-      (Dm7 → G7 → Cmaj7 → Am7) and a simple boom-bap drum pattern.
-      [plays audio]
-      What do you think?
-
-You: The chords are good but the drums feel too stiff. Make them swing more
-     and add some vinyl crackle
-
-Monk: [modifies MIDI velocities and timing, adds audio effect]
-Monk: [renders new preview]
-Monk: Added swing to the hi-hats and snare, humanized the velocities,
-      and put vinyl crackle on a bus. Here's the update.
-
-You: Perfect. Now add a bass line that follows the root notes
-
-Monk: [generates bass MIDI, adds to project]
-Monk: [renders]
-Monk: Added a simple bass line playing roots on beats 1 and 3 with 
-      an octave on the & of 2. Take a listen.
-```
-
----
-
-## What the LLM Needs to Understand
-
-### File Formats
-
-1. **Reaper Project Files (.rpp)**
-   - Text-based, hierarchical format
-   - Contains track definitions, routing, plugin chains, automation
-   - References external MIDI and audio files
-   - LLM must be able to parse, reason about, and modify this format
-
-2. **MIDI Files (.mid)**
-   - Standard format for note data
-   - Contains note on/off events, velocities, timing, control changes
-   - LLM generates and modifies these for melodic/rhythmic content
-
-3. **Audio Assets**
-   - Monk can reference and arrange existing audio files
-   - Cannot modify the *content* of recorded audio (can't change what was played)
-   - Can adjust gain, panning, effects, positioning
-
-### Musical Concepts
-
-The LLM needs working knowledge of:
-- Rhythm and meter (time signatures, BPM, swing, groove)
-- Harmony (chord progressions, voice leading, key relationships)
-- Arrangement (song structure, instrumentation, dynamics)
-- Production techniques (compression, EQ, reverb, mixing concepts)
-- Genre conventions (what makes lo-fi sound like lo-fi, etc.)
-
----
-
-## Technical Components to Build
-
-### 1. Monk CLI
-- Python-based command-line interface
-- Manages conversation history and project context
-- Handles file I/O
-- Calls Reaper for rendering
-
-### 2. Project State Manager
-- Parses .rpp files into a representation the LLM can reason about
-- Tracks what exists in the project (tracks, regions, plugins)
-- Serializes LLM-generated changes back to .rpp format
-
-### 3. MIDI Generator/Editor
-- Creates MIDI files from LLM instructions
-- Modifies existing MIDI (transpose, quantize, humanize, etc.)
-- Standard Python MIDI libraries (mido, pretty_midi) should work
-
-### 4. Render Pipeline
-- Calls Reaper headlessly to render audio
-- Generates preview MP3s for quick feedback
-- Renders final WAV/MP3 for export
-
-### 5. Audio Preview
-- Plays rendered audio in the terminal (or opens in default player)
-- Could potentially use something like `ffplay` or `mpv` for inline playback
-
----
-
-## Open Questions
-
-1. **Virtual instruments** – Reaper needs instruments to turn MIDI into audio. Options:
-   - Use Reaper's built-in synths (ReaSynth, etc.)
-   - Require user to have certain VSTs installed
-   - Use external synthesis (FluidSynth + soundfonts) before importing audio
-
-2. **Audio preview in terminal** – What's the best way to play audio from a CLI tool?
-
-3. **Project templates** – Should Monk ship with starter templates (e.g., "lo-fi starter," "rock band template") that pre-configure tracks and instruments?
-
-4. **Multimodal feedback** – Could the LLM eventually "listen" to the rendered audio and self-critique? (Probably not yet—audio understanding models aren't reliable enough)
-
-5. **Version control** – Since .rpp is text-based, could integrate with git for undo/branching
-
----
-
-## Getting Started (Future)
-
-1. Install Reaper ($60 or free evaluation)
-2. Install Monk via pip: `pip install monk-music`
-3. Initialize a project: `monk init my-song`
-4. Start creating: `monk chat`
-
----
-
-## References
-
-- [Reaper](https://www.reaper.fm/) – DAW
-- [Reaper .rpp file format](https://wiki.cockos.com/wiki/index.php/RPP_File_Format) – Documentation
-- [ReaScript documentation](https://www.reaper.fm/sdk/reascript/reascript.php) – Scripting (less relevant since we're editing files directly)
-- [mido](https://mido.readthedocs.io/) – Python MIDI library
-- [pretty_midi](https://craffel.github.io/pretty-midi/) – Higher-level Python MIDI library
-
----
-
-## Project Status
-
-**Status:** Concept/Planning
-
-**Next steps:**
-1. Get Claude to read and explain a simple .rpp file to understand the format
-2. Prototype basic MIDI generation and insertion into a project
-3. Test headless rendering with Reaper
-4. Build minimal CLI loop
+[Original project proposal](https://github.com/cwooddgr/monk/blob/666662652abb70b169d180d952b2fdb131fd5dfb/PROJECT.md) · [Redesign decisions](docs/redesign-ideas.md)

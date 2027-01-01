@@ -1,39 +1,18 @@
-# Redesign ideas
+# What changed in Monk 0.2
 
-> **Author:** Claude Code (planner)
-> **Date:** 2026-09-30
-> **Status:** proposed-by-agent
+The [September 2026 proposal](https://github.com/cwooddgr/monk/blob/1df18b5cb0d518ae899ca7116af84083f05ff920/docs/redesign-ideas.md) identified four ways to improve the January prototype. Here is where each landed.
 
-Ideas for later, if we return to Monk. Nothing here has been built, tested, or agreed to. Charlie asked for them to be written down; he hasn't picked any of them.
+| Original concern | Current approach |
+|---|---|
+| The model had to list every note of every repeat. | A [score](score.md) defines reusable one-bar patterns, sequences, velocity, swing, track offsets and chord rolls. The model returns JSON edits. |
+| Only the user heard the render. | The model gets a rendered WAV for one review pass. It can leave the draft intact or suggest a revision. The user can compare the first take with the result and undo the turn. |
+| Timbre and effects depended on REAPER configuration. | Monk synthesizes its own instruments and kit, handles gain and pan, and provides room and echo sends. |
+| The prototype pinned one model. | New projects use Codex by default or the OpenAI Responses API. Choose a model with `--model` or `MONK_MODEL`. Review requires audio input. |
 
-## Background
+## What to listen for
 
-The MVP (January 2026) used `claude-sonnet-4-20250514`, hardcoded in `monk/llm.py`, and its output wasn't very musical. My view is that a current model (Opus 5.5, Fable 5.1) would improve theory, arrangement coherence, instruction-following over long sessions, and tool use. I think it would do much less for how the music actually sounds, because the main limits are in Monk's design:
+In the first live review of *After Hours*, the model identified a snare fill competing with the vibraphone at the end of bar eight. It lowered the velocity of four snare hits. Because bars four and eight share the fill, both changed. This is a useful test for future edits that should affect a single repetition.
 
-- **The model can't hear the result.** It writes notes and never perceives the render. The user is the only feedback.
-- **The tools are too low-level.** `create_midi` makes the model list every note by hand, and there's little room for velocity, timing, swing, or articulation.
-- **Monk barely controls timbre.** Instrument sounds, effects, and mixing matter more than the notes, and Monk hardly touches them in the .rpp.
+The current workflow has one review per musical edit. The reviewer hears the draft. To have it evaluate the revised take as well, run `monk review` again. Each explicit review can change the score.
 
-This is my judgment, not a measurement. I haven't run a newer model against Monk.
-
-## Ideas
-
-### 1. Let the model write code that generates MIDI
-
-Instead of note-by-note tool calls, the model writes Python (mido or music21) that produces the MIDI. Code lets it express patterns, variation, and humanization (velocity curves, microtiming, swing) with loops and functions rather than long note lists. It would need a sandboxed execution step.
-
-### 2. Close the feedback loop
-
-After each render, give the model:
-- a spectrogram image of the rendered audio (current models read images well), and
-- a text or image piano-roll view of the MIDI it wrote.
-
-The aim is for it to catch problems on its own, such as a muddy low end, clashing registers, or rhythms locked to the grid, before the user has to point them out.
-
-### 3. Real control over sound
-
-Add tools for choosing each track's instrument plugin and presets and for adding effects (EQ, compression, reverb) to the .rpp. This probably needs a curated list of plugins available on the machine so the model doesn't invent ones that aren't installed.
-
-### 4. Upgrade the model
-
-Swap the hardcoded model ID for a current one, and make it configurable. This is the cheapest change, but I'd do it together with 1–3 rather than by itself.
+[Getting started](../README.md) · [Architecture and legacy projects](../PROJECT.md)
